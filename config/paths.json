@@ -1,0 +1,52 @@
+{
+    "R250": {
+        "idrac": "/firmware/R250/iDRAC-with-Lifecycle-Controller_Firmware_Y0CWW_WN64_6.10.80.00_A00 (1).EXE",
+        "NIC": "/firmware/R250/Network_Firmware_XKX9M_WN64_22.31.6 (1).EXE",
+        "BIOS": "/firmware/R250/BIOS_98J6K_WN64_1.6.3_01.EXE",
+        "Firmware": "/firmware/R250/Firmware_X3JNV_WN64_7.10_A00_05.EXE",
+        "RAID": "/firmware/R250/SAS-RAID_Firmware_N3MP5_WN64_52.21.0-4606_A02.EXE",
+        "SSD": "/firmware/R250/Serial-ATA_Firmware_VJPKG_WN64_DL7C_A00.EXE",
+        "X710": "firmware/R250/X710_Network_Firmware_1R0W0_WN64_22.5.7_A00.exe"
+    },
+    "R450": {
+        "idrac": "/firmware/R450/iDRAC-with-Lifecycle-Controller_Firmware_Y0CWW_WN64_6.10.80.00_A00.EXE",
+        "NIC": "/firmware/R450/Network_Firmware_XKX9M_WN64_22.31.6.EXE",
+        "Firmware": "/firmware/R450/Firmware_X3JNV_WN64_7.10_A00_02.EXE",
+        "RAID": "/firmware/R450/SAS-RAID_Firmware_N3MP5_WN64_52.21.0-4606_A02.EXE",
+        "BIOS": "/firmware/R450/BIOS_YNJ0T_WN64_1.10.2_02.EXE",
+        "Diagnostics": "/firmware/R450/Diagnostics_Application_WJXG4_WN64_4301A89_4301.90.EXE",
+        "SSD": "/firmware/R450/Serial-ATA_Firmware_VJPKG_WN64_DL7C_A00.EXE",
+        "X710": "firmware/R450/Network_Firmware_HDWKR_WN64_22.5.7_A00_01.EXE"
+    },
+    "R640": {
+        "idrac": "/firmware/R640/iDRAC-with-Lifecycle-Controller_Firmware_KMYV9_WN64_6.10.00.00_A00.EXE",
+        "BIOS": "/firmware/R640/BIOS_W77H1_WN64_2.16.1.EXE",
+        "NIC": "/firmware/R640/Network_Firmware_GXJ5G_WN64_21.5.9_A02.EXE",
+        "Firmware": "/firmware/R640/Backplane_Firmware_VV85D_WN32_4.35_A00_06.EXE",
+        "RAID": "/firmware/R640/SAS-RAID_Firmware_700GG_WN64_25.5.9.0001_A17.EXE",
+        "Diagnostics": "/firmware/R640/Diagnostics_Application_R30YT_WN64_4301A73_4301.74_01.EXE",
+        "SSD": "/firmware/R640/Serial-ATA_Firmware_VJPKG_WN64_DL7C_A00.EXE",
+        "X710": "firmware/R640/Network_Firmware_DFF48_WN64_22.00.6.EXE"
+    },
+    "R260": {
+        "idrac": "/firmware/R260/R260_iDRAC-with-Lifecycle-Controller_Firmware_KYWDC_WN64_7.20.80.50_A00.EXE",
+        "BIOS": "/firmware/R260/R260_BIOS_973F7_WN64_2.2.1.EXE",
+        "NIC": "/firmware/R260/R260_Network_B57xx_Firmware_5V215_WN64_23.31.1.EXE",
+        "Firmware": "/firmware/R260/R260_Backplane_Firmware_9T7YG_WN64_7.20_A00_01.EXE",
+        "RAID": "/firmware/R260/R260_PERC_H355_SAS-RAID_Firmware_1DHXW_WN64_52.30.0-6347_A05.EXE",
+        "Diagnostics": "/firmware/R260/R260_Diagnostics_Application_2V140_WN64_4303A46_4303.46.EXE",
+        "SSD": "/firmware/R260/Serial-ATA_Firmware_VJPKG_WN64_DL7C_A00.EXE",
+        "X710": "firmware/R260/R260_Network_X710_Firmware_234W1_WN64_23.0.8_A00_01.EXE",
+        "X810": "firmware/R260/R260_Network_E810_Firmware_N11TD_WN64_24.0.5_A00.EXE"
+    },
+    "R660xs": {
+        "SSD": "/firmware/R660xs/Intel_Serial-ATA_Firmware_VJPKG_WN64_DL7C_A00_02.EXE",
+        "BIOS": "/firmware/R660xs/R660_BIOS_457WM_WN64_2.9.4.EXE",
+        "Firmware": "/firmware/R660xs/R660_Firmware_6Y9X7_WN64_7.10_A00_10.EXE",
+        "idrac": "/firmware/R660xs/R660_iDRAC-with-Lifecycle-Controller_Firmware_6CKFT_WN64_7.20.60.50_A00.EXE",
+        "NIC1": "/firmware/R660xs/R660_Network_Firmware_9GMFK_WN64_23.31.0.EXE",
+        "NIC2": "/firmware/R660xs/R660_Network_Firmware_HVN2R_WN64_23.31.18.10.EXE",
+        "RAID": "/firmware/R660xs/R660_SAS-RAID_Firmware_1DHXW_WN64_52.30.0-6347_A05.EXE",
+        "Diagnostics": "/firmware/R660xs/R660_Diagnostics_Application_2V140_WN64_4303A46_4303.46.EXE"
+    }
+}

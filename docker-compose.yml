@@ -1,0 +1,25 @@
+services:
+  idrac-firmware-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: idrac-firmware-web
+    restart: unless-stopped
+    ports:
+      - "8088:8080"
+    environment:
+      IP_PREFIX: "192.168.5."
+      IDRAC_USERNAME: "root"
+      IDRAC_OLD_PASSWORD: "calvin"
+      IDRAC_NEW_PASSWORD: "calvin1"
+      APP_USER: "admin"
+      APP_PASSWORD: "admin"
+      MAX_WORKERS: "5"
+      PATHS_JSON: "/app/config/paths.json"
+      TSR_LOCAL_ROOT: "/data/tsr"
+      LOG_FILE: "/data/logs/app.log"
+    volumes:
+      - /share/HiperProduction/firmware_update:/app:ro
+      - /share/HiperProduction/firmware_update/firmware:/firmware:ro
+      - /share/HiperProduction/firmware_update/data/tsr:/data/tsr
+      - /share/HiperProduction/firmware_update/data/logs:/data/logs
