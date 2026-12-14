@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设备工作台 · iDrac-Tools</title>
+  <script>try { document.documentElement.dataset.theme=localStorage.getItem("tools.theme")==="dark"?"dark":"light" } catch (_) {}</script>
+  <link rel="stylesheet" href="{{ url_for('static',filename='workbench.css') }}">
+  <script defer src="{{ url_for('static',filename='workbench.js') }}"></script>
+</head>
+<body>
+{% macro icon(name) %}<svg class="icon" aria-hidden="true"><use href="#i-{{name}}"/></svg>{% endmacro %}
+<svg aria-hidden="true" style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.1M7 17.5h.1M11 6.5h6M11 17.5h6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 1 1 1 8M12 7v5l3 2"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14a9 9 0 1 1-11-10.5A8 8 0 0 0 20.5 14Z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5M4 9a8.5 8.5 0 0 1 16 1M20 15a8.5 8.5 0 0 1-16-1"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</svg>
+<div id="shell">
+  <button id="shade" aria-label="关闭导航" hidden></button>
+  <aside id="sidebar" aria-label="主导航">
+    <div class="brand"><span class="mark">iD</span><span class="wide">iDrac-Tools</span></div>
+    <div class="caption wide">运维空间</div>
+    <nav>
+    {% for key, name, glyph in [('devices','设备工作台','server'),('history','任务历史','clock'),('logs','运行日志','log')] %}
+      <button data-page="{{key}}" title="{{name}}" aria-label="{{name}}" {% if key=='devices' %}aria-current="page"{% endif %}>{{icon(glyph)}}<span class="wide">{{name}}</span></button>
+    {% endfor %}
+    </nav>
+    <div class="bottom"><button id="theme" aria-label="切换浅色或深色主题">{{icon('moon')}}<span class="wide">深色模式</span></button></div>
+  </aside>
+  <div class="main">
+    <header>
+      <button class="icon-btn" id="menu" title="展开或收起导航" aria-label="展开或收起导航" aria-controls="sidebar">{{icon('menu')}}</button>
+      <span class="muted trail">服务器运维</span><span class="trail">{{ icon('arrow') }}</span><strong id="breadcrumb">设备工作台</strong>
+      <div class="grow"></div><span class="muted" id="last">正在读取</span>
+      <span class="connection" id="connection" role="status">连接中</span>
+      <button id="refresh" class="icon-btn" title="刷新服务状态" aria-label="刷新服务状态">{{icon('refresh')}}</button>
+    </header>
+    <main>
+      <div id="offline" role="alert" hidden>与 Tools 服务的连接已断开。当前仅显示上次读取的状态，写操作已停用。恢复连接后将自动重新读取。</div>
+      <section id="devices">
+        <div class="intro">
+          <div><h1>设备工作台</h1><p>逐台核实设备身份，按现场流程执行操作。</p></div>
+          <form id="loadForm">
+            <label for="octets">批量加载设备</label>
+            <div class="actions">
+              <div class="prefix"><span>{{ip_prefix}}</span><input id="octets" autocomplete="off" placeholder="8, 9, 12-16" required maxlength="256" aria-describedby="hint"></div>
+              <button id="load" class="primary" disabled>{{icon('plus')}}加载设备</button>
+            </div>
+            <small id="hint">输入 IP 末段，支持逗号分隔和连续范围</small>
+          </form>
+        </div>
+        <ol class="steps" aria-label="现场生产顺序">
+          {% for label in ['加载','改密并验证','现场手动修改 BIOS','Firmware Update','抓取 TSR'] %}
+          <li><b>{{loop.index}}</b>{{label}}{% if not loop.last %} {{icon('arrow')}}{% endif %}</li>
+          {% endfor %}
+        </ol>
+        <div id="stats" role="group" aria-label="筛选设备">
+          {% for key,label in [('all','全部设备'),('online','在线'),('queued','排队中'),('running','运行中'),('failed','失败或待核对')] %}
+          <button data-filter="{{key}}" aria-pressed="{{'true' if key=='all' else 'false'}}"><span>{{label}}</span><strong>0</strong></button>
+          {% endfor %}
+        </div>
+        <section class="panel">
+          <div class="panel-title"><h2>设备列表</h2><span class="count" id="total">0</span><div class="grow"></div>
+            <label class="search">{{icon('search')}}<input id="query" type="search" aria-label="搜索设备" placeholder="搜索 IP、SN 或型号"></label>
+          </div>
+          <div class="scroll" tabindex="0" aria-label="设备表格，可横向滚动">
+            <table id="fleet">
+              <thead><tr><th>iDRAC IP</th><th>序列号 SN</th><th>型号</th><th>设备状态</th><th>密码验证</th><th>固件升级</th><th>TSR 报告</th><th class="center">单台操作</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <div class="empty" id="empty">{{icon('server')}}<h3>还没有加载设备</h3><p>在上方输入 IP 末段后点击「加载设备」。</p></div>
+          <div class="panel-foot"><span>在线以最近一次成功加载为准。BIOS 须现场核对，工作台不会自动修改。</span><span id="queues"></span></div>
+        </section>
+      </section>
+      <section id="history" hidden>
+        <div class="intro"><div><h1>任务历史</h1><p>显示服务记录的最近 100 条任务。历史完成标记仍需结合任务详情核实。</p></div></div>
+        <section class="panel"><div class="panel-title"><h2>固件与 TSR</h2><div class="grow"></div><button id="readHistory">{{icon('refresh')}}刷新历史</button></div>
+        <div class="scroll" tabindex="0"><table><thead><tr><th>时间</th><th>设备 IP</th><th>SN</th><th>类型</th><th>服务记录</th><th>说明及保存路径</th></tr></thead><tbody id="tasks"></tbody></table></div>
+        <p class="empty" id="historyEmpty">暂无任务记录</p></section>
+      </section>
+      <section id="logs" hidden>
+        <div class="intro"><div><h1>运行日志</h1><p>显示 Tools 当前的内存日志。清空显示不会删除磁盘记录。</p></div>
+          <button id="clear">清空页面日志</button></div>
+        <section class="panel"><div class="panel-title"><h2>最近事件</h2><div class="grow"></div>
+        <label class="search">{{icon('search')}}<input id="logQuery" type="search" aria-label="筛选日志" placeholder="按 IP 或关键词筛选"></label></div>
+        <pre id="lines" tabindex="0"></pre></section>
+      </section>
+    </main>
+  </div>
+</div>
+<dialog id="confirm" aria-labelledby="confirmTitle">
+  <h2 id="confirmTitle"></h2><dl id="identity"></dl><p id="warning"></p>
+  <div class="actions"><button id="cancel" autofocus>取消</button><button id="proceed" class="primary">确认操作</button></div>
+</dialog>
+<div id="notice" role="status" hidden><span></span><button class="icon-btn" aria-label="关闭消息">{{icon('close')}}</button></div>
+</body>
+</html>

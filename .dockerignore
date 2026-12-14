@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!.dockerignore
+!firmware_core.py
+!web_app.py
+!requirements.txt
+!templates/
+templates/**
+!templates/index.html
+!static/
+static/**
+!static/workbench.css
+!static/workbench.js

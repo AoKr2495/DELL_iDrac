@@ -1,28 +1,84 @@
-# 可直接粘贴到 Container Station 3 的“应用 > 创建”中。
-# 使用前把 /share/Container/idrac-tool 改成你在 NAS 上的实际目录。
+# Compatibility filename for the unsplit layout only. Run check-site.sh first.
+# Use exactly one explicit profile in the separate approved offline bundle.
+name: qnap-workbench-8086-v101
 services:
-  idrac-firmware-web:
-    image: python:3.12-slim
-    container_name: idrac-firmware-web
-    restart: unless-stopped
-    working_dir: /app
-    command: >-
-      sh -c "pip install --no-cache-dir -r /app/requirements.txt &&
-      gunicorn --workers 1 --threads 8 --timeout 120 --bind 0.0.0.0:8080 web_app:app"
+  tools-web-v101:
+    image: idrac-tools-workbench:1.0.0
+    pull_policy: never
+    platform: linux/amd64
+    container_name: qnap-tools-8086-v101
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
     ports:
-      - "8088:8080"
+      - "${Q_BIND_IP:?required}:8086:8086/tcp"
+    networks:
+      - management
     environment:
-      IP_PREFIX: "192.168.5."
-      IDRAC_USERNAME: "root"
-      IDRAC_OLD_PASSWORD: "calvin"
-      IDRAC_NEW_PASSWORD: "calvin1"
-      MAX_WORKERS: "5"
-      PATHS_JSON: "/app/config/paths.json"
-      TSR_LOCAL_ROOT: "/data/tsr"
-      LOG_FILE: "/data/logs/app.log"
+      APP_HOST: "0.0.0.0"
+      APP_PORT: "8086"
+      APP_AUTH_ENABLED: "true"
+      IP_PREFIX: "${Q_IP_PREFIX:?required}"
+      REQUESTS_CA_BUNDLE: "/run/idrac-ca.pem"
+      CONFIG_PATH: "/app/config/${Q_MAP_NAME:?required}"
+      PATHS_JSON: "/app/config/${Q_MAP_NAME:?required}"
+      FIRMWARE_ROOT: "/app/firmware"
+      LOG_DIR: "/app/logs"
+      DATA_DIR: "/app/data"
+      LOG_FILE: "/app/logs/${Q_LOG_NAME:?required}"
+      TSR_LOCAL_ROOT: "${Q_TSR_TARGET:?required}"
+      TASK_HISTORY_ENABLED: "${Q_HISTORY_ENABLED:?required}"
+      TASK_HISTORY_FILE: "${Q_STATE_TARGET:?required}/${Q_HISTORY_NAME:?required}"
+      APP_USER: "${Q_APP_USER:?required}"
+      APP_PASSWORD: "${Q_APP_PASSWORD:?required}"
+      IDRAC_USERNAME: "${Q_IDRAC_USERNAME:?required}"
+      IDRAC_OLD_PASSWORD: "${Q_IDRAC_OLD_PASSWORD:?required}"
+      IDRAC_NEW_PASSWORD: "${Q_IDRAC_NEW_PASSWORD:?required}"
+      MAX_WORKERS: "${Q_MAX_WORKERS:?required}"
+      MAX_LOAD_WORKERS: "${Q_MAX_LOAD_WORKERS:?required}"
+      MAX_UPDATE_WORKERS: "${Q_MAX_UPDATE_WORKERS:?required}"
+      MAX_ACTIVE_OPERATIONS: "${Q_MAX_ACTIVE_OPERATIONS:?required}"
+      MAX_FIRMWARE_STAGING: "${Q_MAX_FIRMWARE_STAGING:?required}"
+      MAX_REBOOT_MONITORING: "${Q_MAX_REBOOT_MONITORING:?required}"
+      MAX_TSR_WORKERS: "${Q_MAX_TSR_WORKERS:?required}"
+      MAX_UPDATE_QUEUE_SIZE: "${Q_MAX_UPDATE_QUEUE_SIZE:?required}"
+      MAX_TSR_QUEUE_SIZE: "${Q_MAX_TSR_QUEUE_SIZE:?required}"
+      MAX_PER_SERVER_TASK: "${Q_MAX_PER_SERVER_TASK:?required}"
+      APP_LOG_MAX_BYTES: "${Q_APP_LOG_MAX_BYTES:?required}"
+      APP_LOG_BACKUP_COUNT: "${Q_APP_LOG_BACKUP_COUNT:?required}"
+      TASK_HISTORY_MAX_RECORDS: "${Q_TASK_HISTORY_MAX_RECORDS:?required}"
     volumes:
-      - /share/CACHEDEV2_DATA/HiperProduction/firmware_update:/app:ro
-      - /share/CACHEDEV2_DATA/HiperProduction/firmware_update/config:/app/config:ro
-      - /share/CACHEDEV2_DATA/HiperProduction/firmware_update/firmware:/firmware:ro
-      - /share/CACHEDEV2_DATA/HiperProduction/firmware_update/data/tsr:/data/tsr
-      - /share/CACHEDEV2_DATA/HiperProduction/firmware_update/data/logs:/data/logs
+      - type: bind
+        source: "${Q_CONFIG:?required}"
+        target: "/app/config"
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${Q_FIRMWARE:?required}"
+        target: "/app/firmware"
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${Q_CA_FILE:?required}"
+        target: "/run/idrac-ca.pem"
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${Q_LOGS:?required}"
+        target: "/app/logs"
+        read_only: false
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${Q_DATA:?required}"
+        target: "/app/data"
+        read_only: false
+        bind:
+          create_host_path: false
+networks:
+  management:
+    external: true
+    name: "${Q_MANAGEMENT_NETWORK:?required}"

@@ -6,7 +6,7 @@ Dell iDRAC Firmware Update Tool
 
 Current firmware logic:
     1. User loads servers by last IP octet(s), e.g. 8,9 or 8-12.
-    2. Tool logs in with root/calvin; if it fails, tries root/calvin1.
+    2. Load uses configured credentials. Only the explicit row action may change them.
     3. Tool displays only IP and SN in the UI row.
     4. Tool uses cached Model/SN/login_status from Load Servers for firmware update.
     5. Tool matches the server model with paths.json.
@@ -30,7 +30,7 @@ TSR logic:
     - The application polls the Dell job until iDRAC returns a ZIP download URI.
     - It downloads one ZIP over HTTPS, includes HWData and TTYLogs (storage logs),
       and moves the single archive to
-      C:/Users/kai.wang/Desktop/AutoSaves/TSRs/<SN>/<SN>.zip.
+      <TSR_LOCAL_ROOT>/<SN>/TSR_<SN>.zip.
 """
 
 import json
@@ -60,11 +60,11 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 FIRMWARE_CORE_BUILD = "2026-06-23-final-serial-v3"
 
-IP_PREFIX = "192.168.5."
+IP_PREFIX = os.getenv("IP_PREFIX", "192.0.2.")
 
-USERNAME = "root"
-OLD_PASSWORD = "calvin"
-NEW_PASSWORD = "calvin1"
+USERNAME = os.getenv("IDRAC_USERNAME", "")
+OLD_PASSWORD = os.getenv("IDRAC_OLD_PASSWORD", "")
+NEW_PASSWORD = os.getenv("IDRAC_NEW_PASSWORD", "")
 
 VERIFY_SSL = False
 
@@ -149,8 +149,8 @@ TSR_LOCAL_SELECTORS = (
 )
 
 # Final local TSR location. Each server gets its own folder named by SN:
-# C:\\Users\\kai.wang\\Desktop\\AutoSaves\\TSRs\\<SN>\\<SN>.zip
-TSR_LOCAL_ROOT = Path(r"C:\Users\kai.wang\Desktop\AutoSaves\TSRs")
+# <TSR_LOCAL_ROOT>/<SN>/TSR_<SN>.zip
+TSR_LOCAL_ROOT = Path(os.getenv("TSR_LOCAL_ROOT", "/app/data/tsr"))
 
 
 # ============================================================
@@ -282,16 +282,13 @@ class RedfishFirmwareUpdater:
             method=method,
             url=self.url(uri),
             auth=self.auth,
-            verify=VERIFY_SSL,
+            verify=kwargs.pop("verify", VERIFY_SSL),
             timeout=kwargs.pop("timeout", 60),
             **kwargs,
         )
 
     def response_error_text(self, response):
-        try:
-            return json.dumps(response.json(), indent=2, ensure_ascii=False)
-        except Exception:
-            return response.text
+        return f"Redfish HTTP {response.status_code}. Response body omitted."
 
     def _extended_messages(self, response):
         try:
@@ -397,47 +394,28 @@ class RedfishFirmwareUpdater:
         return response.status_code == 200
 
     def auto_login(self):
-        max_retry = 3
-        retry_interval = 20
-        last_response = None
-
-        for attempt in range(1, max_retry + 1):
-            for password, status, label in (
-                (OLD_PASSWORD, "old", "calvin"),
-                (NEW_PASSWORD, "new", "calvin1"),
-            ):
+        # Preserve the existing Load/TSR login order. No writes or credential labels.
+        if not self.username or not OLD_PASSWORD or not NEW_PASSWORD:
+            raise FirmwareUpdateError("Missing configured iDRAC credentials.")
+        for attempt in range(3):
+            for password, status in ((OLD_PASSWORD, "old"), (NEW_PASSWORD, "new")):
                 self.password = password
-                self.log(
-                    f"[{self.ip}] Trying protected login with root / {label}, "
-                    f"attempt {attempt}/{max_retry}"
-                )
                 try:
                     response = self.request("GET", SYSTEM_URI, timeout=60)
-                    last_response = response
                     if response.status_code == 200:
-                        self.log(f"[{self.ip}] Login successful with {label}.")
-                        return status
-                except requests.RequestException as exc:
-                    self.log(f"[{self.ip}] Login request failed temporarily: {exc}")
-
-            if attempt < max_retry:
-                self.log(f"[{self.ip}] Login failed. Wait {retry_interval}s and retry...")
-                time.sleep(retry_interval)
-
-        if last_response is not None:
-            raise FirmwareUpdateError(
-                f"Login failed with both calvin and calvin1. "
-                f"Last HTTP {last_response.status_code}\n"
-                f"{self.response_error_text(last_response)}"
-            )
-        raise FirmwareUpdateError("Login failed with both passwords due to connection errors.")
+                        self.log(f"[{self.ip}] Protected login verified.")
+                        return "new" if OLD_PASSWORD == NEW_PASSWORD else status
+                except requests.RequestException:
+                    self.log(f"[{self.ip}] Login request temporarily unavailable.")
+            if attempt < 2:
+                time.sleep(20)
+        raise FirmwareUpdateError("Protected login failed. Check device and configuration.")
 
     def get_server_info(self):
         response = self.request("GET", SYSTEM_URI)
         if response.status_code != 200:
             raise FirmwareUpdateError(
-                f"Failed to read server info. HTTP {response.status_code}\n"
-                f"{self.response_error_text(response)}"
+                f"Failed to read server info. HTTP {response.status_code}"
             )
 
         data = response.json()
@@ -462,76 +440,88 @@ class RedfishFirmwareUpdater:
             "power_state": power_state,
         }
 
-    def find_root_account_uri(self):
-        response = self.request("GET", ACCOUNTS_URI)
+    def _identity(self, expected_sn):
+        # A fresh protected GET using only the credential selected by Load.
+        response = self._account_request("GET", SYSTEM_URI)
         if response.status_code != 200:
-            raise FirmwareUpdateError(
-                f"Failed to get account list. HTTP {response.status_code}\n"
-                f"{self.response_error_text(response)}"
-            )
+            return False
+        data = response.json()
+        tag = data.get("SKU") or data.get("SerialNumber")
+        return tag == expected_sn and not data.get("error")
 
-        for member in response.json().get("Members", []):
-            account_uri = member.get("@odata.id")
-            if not account_uri:
-                continue
-            account_response = self.request("GET", account_uri)
-            if account_response.status_code != 200:
-                continue
-            if account_response.json().get("UserName") == self.username:
-                return account_uri
+    def _account_request(self, method, uri, **kwargs):
+        # No automatic redirects, environment proxies, .netrc or retry adapter.
+        # The password action requires a trusted TLS chain for the exact loaded IP.
+        self.session.trust_env = False
+        return self.request(method, uri, allow_redirects=False, timeout=(4, 10),
+                            verify=os.environ.get("REQUESTS_CA_BUNDLE") or True, **kwargs)
 
-        raise FirmwareUpdateError("Cannot find root account URI.")
+    def _own_account(self):
+        listing = self._account_request("GET", ACCOUNTS_URI)
+        if listing.status_code != 200:
+            return None
+        data = listing.json()
+        members = data.get("Members", [])
+        if (not isinstance(members, list) or not 0 < len(members) <= 64
+                or data.get("Members@odata.nextLink") or data.get("@odata.nextLink")
+                or data.get("Members@odata.count", len(members)) != len(members)):
+            return None
+        matches = []
+        for member in members:
+            uri = member.get("@odata.id", "")
+            if not re.fullmatch(re.escape(ACCOUNTS_URI) + r"/[0-9]+", uri):
+                return None
+            record = self._account_request("GET", uri)
+            if record.status_code != 200:
+                return None
+            body = record.json()
+            if body.get("error") or body.get("@odata.id", uri) != uri:
+                return None
+            if body.get("UserName") == self.username:
+                matches.append((uri, record.headers.get("ETag")))
+        return matches[0] if len(matches) == 1 else None
 
-    def change_password_if_needed(self, login_status):
-        # Cached login status is only a hint. Revalidate it against a protected URI.
-        preferred = NEW_PASSWORD if login_status == "new" else OLD_PASSWORD
-        alternate = OLD_PASSWORD if preferred == NEW_PASSWORD else NEW_PASSWORD
-
-        self.password = preferred
+    def change_loaded_account_once(self, expected_sn, login_status):
+        """Explicit single-device action. A network failure never triggers a replay."""
+        if (login_status not in ("old", "new") or not OLD_PASSWORD or not NEW_PASSWORD
+                or not self.username or not expected_sn):
+            return "blocked"
+        self.password = NEW_PASSWORD if login_status == "new" else OLD_PASSWORD
         try:
-            if self.verify_current_password():
-                if preferred == NEW_PASSWORD:
-                    self.log(f"[{self.ip}] Password is already calvin1. Skip password change.")
-                    return
-            else:
-                self.password = alternate
-                if not self.verify_current_password():
-                    raise FirmwareUpdateError(
-                        "Cached login status is stale and neither password can access the protected endpoint."
-                    )
-        except requests.RequestException as exc:
-            raise FirmwareUpdateError(f"Unable to revalidate cached credentials: {exc}") from exc
-
-        if self.password == NEW_PASSWORD:
-            self.log(f"[{self.ip}] Password is already calvin1. Skip password change.")
-            return
-
-        self.password = OLD_PASSWORD
-        account_uri = self.find_root_account_uri()
-        payload = {"Password": NEW_PASSWORD}
-        headers = {"Content-Type": "application/json"}
-
-        self.log(f"[{self.ip}] Changing password from calvin to calvin1...")
-        response = self.request(
-            "PATCH",
-            account_uri,
-            data=json.dumps(payload),
-            headers=headers,
-        )
-
-        if response.status_code not in (200, 202, 204):
-            raise FirmwareUpdateError(
-                f"Failed to change password. HTTP {response.status_code}\n"
-                f"{self.response_error_text(response)}"
-            )
-
-        self.password = NEW_PASSWORD
-        self.log(f"[{self.ip}] Password changed successfully.")
-
-        if not self.verify_current_password():
-            raise FirmwareUpdateError(
-                "Password changed, but protected login with the new password failed."
-            )
+            if not self._identity(expected_sn):
+                return "unverified"
+            if login_status == "new" or OLD_PASSWORD == NEW_PASSWORD:
+                return "verified"
+            match = self._own_account()
+            if not match:
+                return "blocked"
+            account, etag = match
+            # Recheck immediately before the sole write after reading the account list.
+            if not self._identity(expected_sn):
+                return "unverified"
+            headers = {"If-Match": etag} if etag else {}
+            response = self._account_request(
+                "PATCH", account, json={"Password": NEW_PASSWORD}, headers=headers)
+            if response.status_code in (400, 401, 403, 404, 405, 412, 428):
+                return "failed"
+            if response.status_code not in (200, 204):
+                return "unverified"
+            if response.status_code == 200 and response.content:
+                body = response.json()
+                if not isinstance(body, dict) or body.get("error"):
+                    return "unverified"
+            # A new session is essential. A previous login cookie proves nothing.
+            verifier = RedfishFirmwareUpdater(self.ip, lambda _line: None)
+            try:
+                verifier.password = NEW_PASSWORD
+                return "verified" if verifier._identity(expected_sn) else "unverified"
+            finally:
+                verifier.session.close()
+        except Exception:
+            # Device responses and transport exception strings may contain secrets.
+            return "unverified"
+        finally:
+            self.session.close()
 
     def get_firmware_inventory_etag(self):
         response = self.request("GET", FIRMWARE_INVENTORY_URI, timeout=60)
@@ -1956,7 +1946,7 @@ class RedfishFirmwareUpdater:
             <TSR_LOCAL_ROOT>/<SN>/TSR_<SN>.zip
 
         Example:
-            /data/tsr/7M4BK54/TSR_7M4BK54.zip
+            /app/data/tsr/7M4BK54/TSR_7M4BK54.zip
         """
         safe_sn = sanitize_tsr_filename_part(service_tag)
         sn_folder = build_tsr_sn_folder(service_tag)
@@ -2023,8 +2013,8 @@ class RedfishFirmwareUpdater:
             staging_file.replace(destination)
 
             # 删除旧版本程序生成的文件：
-            #   /data/tsr/<SN>.zip
-            #   /data/tsr/<SN>/<SN>.zip
+            #   <TSR_LOCAL_ROOT>/<SN>.zip
+            #   <TSR_LOCAL_ROOT>/<SN>/<SN>.zip
             legacy_files = (
                 build_legacy_tsr_root_file(service_tag),
                 build_legacy_tsr_sn_file(service_tag),
@@ -2302,20 +2292,17 @@ def _stage_firmware_for_one_server(
     result["service_tag"] = server_info.get("service_tag")
     result["serial_number"] = server_info.get("serial_number")
 
-    if login_status == "new":
-        updater.password = NEW_PASSWORD
-        log_func(f"[{ip}] Use cached login status: password is probably calvin1.")
-    else:
-        updater.password = OLD_PASSWORD
-        log_func(f"[{ip}] Use cached login status: password is probably calvin.")
+    if login_status != "new" or not NEW_PASSWORD:
+        raise FirmwareUpdateError("请先完成并验证独立的 iDRAC 改密步骤。")
+    updater.password = NEW_PASSWORD
 
     model_key = detect_model_key(server_info["model"], paths_data)
     result["model_key"] = model_key
     log_func(f"[{ip}] Matched model key in paths.json: {model_key}")
 
-    # Password validation/change is kept inside staging so the next server cannot
-    # begin uploading while this server is still preparing Redfish update state.
-    updater.change_password_if_needed(login_status)
+    # Read-only revalidation. Firmware never changes an account.
+    if not updater.verify_current_password():
+        raise FirmwareUpdateError("登录状态已变化，请重新 Load 并核对 iDRAC 密码状态。")
 
     firmware_items = order_firmware_items(paths_data[model_key])
     task_map = []
